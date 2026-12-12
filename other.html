@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Прогулка по Коломенской — Другой путь</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #111;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        #game-screen {
+            position: relative;
+            height: 100dvh;
+            aspect-ratio: 9 / 16;
+            max-width: 100vw;
+            background: #fff;
+            overflow: hidden;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+        }
+        #bg-image {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: 28% center;
+            display: block;
+            pointer-events: none;
+        }
+        #character-wrapper {
+            position: absolute;
+            left: 30%;
+            top: 84%;
+            width: 65px;
+            height: 120px;
+            transform: translate(-50%, -100%) scale(0.95);
+            transform-origin: bottom center;
+            pointer-events: none;
+            z-index: 10;
+            filter: drop-shadow(0px 0px 2px rgba(255, 255, 255, 0.95));
+        }
+        svg.stickman {
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+        }
+        .stick-part {
+            stroke: #000;
+            stroke-width: 5.5;
+            stroke-linecap: round;
+            fill: none;
+        }
+        .stick-head {
+            fill: #fff;
+            stroke: #000;
+            stroke-width: 5;
+        }
+        @keyframes walk-leg-left {
+            0%, 100% { transform: rotate(-22deg); }
+            50% { transform: rotate(25deg); }
+        }
+        @keyframes walk-leg-right {
+            0%, 100% { transform: rotate(25deg); }
+            50% { transform: rotate(-22deg); }
+        }
+        @keyframes walk-arm-left {
+            0%, 100% { transform: rotate(22deg); }
+            50% { transform: rotate(-22deg); }
+        }
+        @keyframes walk-arm-right {
+            0%, 100% { transform: rotate(-22deg); }
+            50% { transform: rotate(22deg); }
+        }
+        @keyframes bobbing {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-4px); }
+        }
+        .walking #body-group { animation: bobbing 0.4s infinite ease-in-out; }
+        .walking #leg-l { transform-origin: 50px 95px; animation: walk-leg-left 0.4s infinite ease-in-out; }
+        .walking #leg-r { transform-origin: 50px 95px; animation: walk-leg-right 0.4s infinite ease-in-out; }
+        .walking #arm-l { transform-origin: 50px 45px; animation: walk-arm-left 0.4s infinite ease-in-out; }
+        .walking #arm-r { transform-origin: 50px 45px; animation: walk-arm-right 0.4s infinite ease-in-out; }
+
+        @keyframes climb-win {
+            0%, 100% { transform: rotate(-12deg); }
+            50% { transform: rotate(12deg); }
+        }
+        .climbing #body-group {
+            transform-origin: 50px 80px;
+            animation: climb-win 0.35s infinite ease-in-out;
+        }
+        .climbing #arm-l { transform-origin: 50px 46px; transform: rotate(-130deg); }
+        .climbing #arm-r { transform-origin: 50px 46px; transform: rotate(130deg); }
+        #controls {
+            position: absolute;
+            top: 22px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 88%;
+            display: flex;
+            flex-direction: column;
+            z-index: 20;
+            transition: opacity 0.3s;
+        }
+        .action-btn {
+            background: rgba(255, 255, 255, 0.94);
+            color: #000;
+            border: 2px solid #000;
+            padding: 15px 14px;
+            font-size: 15px;
+            font-weight: bold;
+            font-family: inherit;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            text-align: center;
+            cursor: pointer;
+            box-shadow: 4px 4px 0px #000;
+            touch-action: none;
+        }
+        .action-btn:active, .action-btn.holding {
+            transform: translate(2px, 2px);
+            box-shadow: 2px 2px 0px #000;
+            background: #e8e8e8;
+        }
+        #climb-controls {
+            position: absolute;
+            bottom: 22px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 88%;
+            z-index: 25;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+        #climb-controls.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        #police-car {
+            position: absolute;
+            left: -115%;
+            top: 99%;
+            width: 390px;
+            height: auto;
+            transform: translateY(-100%);
+            z-index: 15;
+            pointer-events: none;
+            transition: left 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+            filter: drop-shadow(4px 4px 0px rgba(0,0,0,0.45));
+        }
+        #police-car.arrived {
+            left: -32%;
+        }
+        #police-speech {
+            position: absolute;
+            top: 28%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.9);
+            width: 84%;
+            background: #fff;
+            color: #000;
+            border: 3px solid #000;
+            padding: 16px 14px;
+            font-size: 18px;
+            font-weight: bold;
+            text-align: center;
+            text-transform: uppercase;
+            box-shadow: 6px 6px 0px #000;
+            z-index: 28;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+        #police-speech.visible {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+        #back-domofon-btn {
+            position: absolute;
+            bottom: 22px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 88%;
+            z-index: 30;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+        #back-domofon-btn.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        #fade-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.6s ease;
+            z-index: 26;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-screen">
+    <img id="bg-image" src="bg_other.png" alt="Другой путь">
+
+    <div id="character-wrapper">
+        <svg class="stickman" viewBox="0 0 100 160">
+            <g id="body-group">
+                <line id="arm-l" class="stick-part" x1="50" y1="46" x2="32" y2="86" />
+                <line id="leg-l" class="stick-part" x1="50" y1="95" x2="36" y2="152" />
+                <line class="stick-part" x1="50" y1="36" x2="50" y2="95" />
+                <circle class="stick-head" cx="50" cy="20" r="15" />
+                <line id="leg-r" class="stick-part" x1="50" y1="95" x2="64" y2="152" />
+                <line id="arm-r" class="stick-part" x1="50" y1="46" x2="68" y2="86" />
+            </g>
+        </svg>
+    </div>
+
+    <img id="police-car" src="police.png" alt="Полиция">
+
+    <div id="police-speech">Чувак, не сегодня</div>
+
+    <div id="controls">
+        <button id="btn-walk" class="action-btn">Пройтись</button>
+    </div>
+
+    <div id="climb-controls">
+        <button class="action-btn" style="width:100%;" onclick="climbToWindow()">Залезть в окно</button>
+    </div>
+
+    <div id="back-domofon-btn">
+        <button class="action-btn" style="width:100%;" onclick="goToDomofon()">Вернуться во двор</button>
+    </div>
+
+    <div id="fade-overlay"></div>
+</div>
+<audio id="snd-bg" src="bg_music.mp3" autoplay loop></audio>
+<audio id="snd-run" src="run.mp3" loop></audio>
+<audio id="snd-walk" src="walk.mp3" loop></audio>
+<audio id="snd-tehnik" src="tehnik.mp3"></audio>
+
+<script>
+    const CONFIG = {
+        domofonPage: 'dvor.html',
+        cameraStart: 28,
+        cameraEnd: 62,
+        start: { left: 30, top: 84, scale: 0.95 },
+        windowStand: { left: 49, top: 91, scale: 1.25 },
+        windowClimb: { left: 56, top: 62, scale: 1.10 },
+        walkSpeed: 0.30
+    };
+
+    const bgImage = document.getElementById('bg-image');
+    const charWrapper = document.getElementById('character-wrapper');
+    const controls = document.getElementById('controls');
+    const btnWalk = document.getElementById('btn-walk');
+    const climbControls = document.getElementById('climb-controls');
+    const policeCar = document.getElementById('police-car');
+    const policeSpeech = document.getElementById('police-speech');
+    const backDomofonBtn = document.getElementById('back-domofon-btn');
+    const fadeOverlay = document.getElementById('fade-overlay');
+
+    const sndBg = document.getElementById('snd-bg');
+    const sndRun = document.getElementById('snd-run');
+    const sndWalk = document.getElementById('snd-walk');
+    const sndTehnik = document.getElementById('snd-tehnik');
+
+    sndBg.volume = 0.35;
+
+    let progress = 0;
+    let isWalking = false;
+    let isArrived = false;
+    let lastTime = null;
+    let bgStarted = false;
+
+    function startBgMusic() {
+        if (!bgStarted) {
+            sndBg.play().then(() => {
+                bgStarted = true;
+            }).catch(() => {});
+        }
+    }
+
+    startBgMusic();
+    document.body.addEventListener('pointerdown', startBgMusic, { once: true });
+
+    function updatePosition() {
+        const curCam = CONFIG.cameraStart + (CONFIG.cameraEnd - CONFIG.cameraStart) * progress;
+        bgImage.style.objectPosition = `${curCam}% center`;
+
+        const curLeft = CONFIG.start.left + (CONFIG.windowStand.left - CONFIG.start.left) * progress;
+        const curTop = CONFIG.start.top + (CONFIG.windowStand.top - CONFIG.start.top) * progress;
+        const curScale = CONFIG.start.scale + (CONFIG.windowStand.scale - CONFIG.start.scale) * progress;
+
+        charWrapper.style.left = `${curLeft}%`;
+        charWrapper.style.top = `${curTop}%`;
+        charWrapper.style.transform = `translate(-50%, -100%) scale(${curScale})`;
+    }
+
+    // Идёт к окну -> звук бега (run)
+    btnWalk.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        startBgMusic();
+        if (isArrived) return;
+
+        isWalking = true;
+        btnWalk.classList.add('holding');
+        charWrapper.classList.add('walking');
+        sndRun.play().catch(() => {});
+    });
+
+    const stopMove = () => {
+        if (isWalking) {
+            isWalking = false;
+            btnWalk.classList.remove('holding');
+            charWrapper.classList.remove('walking');
+            sndRun.pause();
+        }
+    };
+
+    btnWalk.addEventListener('pointerup', stopMove);
+    btnWalk.addEventListener('pointerleave', stopMove);
+    btnWalk.addEventListener('pointercancel', stopMove);
+
+    function gameLoop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = (timestamp - lastTime) / 1000;
+        lastTime = timestamp;
+
+        if (isWalking && !isArrived) {
+            progress += CONFIG.walkSpeed * dt;
+
+            if (progress >= 1) {
+                progress = 1;
+                isArrived = true;
+                isWalking = false;
+                btnWalk.classList.remove('holding');
+                charWrapper.classList.remove('walking');
+                sndRun.pause();
+
+                controls.style.opacity = '0';
+                controls.style.pointerEvents = 'none';
+                climbControls.classList.add('visible');
+            }
+
+            updatePosition();
+        }
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    updatePosition();
+    requestAnimationFrame(gameLoop);
+
+    // Карабкается к окну -> звук ходьбы (walk), выезд полиции -> звук техник (tehnik)
+    function climbToWindow() {
+        startBgMusic();
+        climbControls.classList.remove('visible');
+        charWrapper.classList.add('climbing');
+        charWrapper.style.transition = 'all 1.2s ease-in-out';
+        charWrapper.style.left = `${CONFIG.windowClimb.left}%`;
+        charWrapper.style.top = `${CONFIG.windowClimb.top}%`;
+        charWrapper.style.transform = `translate(-50%, -100%) scale(${CONFIG.windowClimb.scale})`;
+
+        sndWalk.currentTime = 0;
+        sndWalk.play().catch(() => {});
+
+        setTimeout(() => {
+            policeCar.classList.add('arrived');
+            sndTehnik.currentTime = 0;
+            sndTehnik.play().catch(() => {});
+        }, 700);
+
+        setTimeout(() => {
+            charWrapper.classList.remove('climbing');
+            sndWalk.pause();
+            policeSpeech.classList.add('visible');
+        }, 1600);
+
+        setTimeout(() => {
+            backDomofonBtn.classList.add('visible');
+        }, 2300);
+    }
+
+    function goToDomofon() {
+        fadeOverlay.style.opacity = '1';
+        setTimeout(() => {
+            window.location.href = CONFIG.domofonPage;
+        }, 500);
+    }
+</script>
+</body>
+</html>
